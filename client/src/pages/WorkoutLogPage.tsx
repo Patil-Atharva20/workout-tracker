@@ -67,7 +67,6 @@ export default function WorkoutLogPage() {
   const [logs, setLogs] = useState<LoggedSet[]>([]);
   const [activeView, setActiveView] = useState<'all' | 'today' | 'byDay' | 'attention' | 'progress'>('today');
 
-  const [apiKey, setApiKey] = useState(() => localStorage.getItem('gemini_api_key') || '');
   const [analyzing, setAnalyzing] = useState(false);
   const [aiFeedback, setAiFeedback] = useState('');
 
@@ -164,11 +163,6 @@ export default function WorkoutLogPage() {
   };
 
   const handleAnalyzeWithGemini = async () => {
-    if (!apiKey.trim()) {
-      setStatusMsg('Please enter your Gemini API key first.');
-      return;
-    }
-    localStorage.setItem('gemini_api_key', apiKey.trim());
     setAnalyzing(true);
     setAiFeedback('');
 
@@ -179,7 +173,6 @@ export default function WorkoutLogPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          apiKey: apiKey.trim(),
           workoutDay,
           date,
           weekNumber,
@@ -382,15 +375,6 @@ export default function WorkoutLogPage() {
           <Sparkles size={20} />
           <h2>Gemini AI Coach & MongoDB Weekly Save</h2>
         </div>
-        <label className="field">
-          <span>Gemini API Key (saved locally in browser)</span>
-          <input
-            type="password"
-            placeholder="AIza..."
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-          />
-        </label>
         <button
           type="button"
           className="secondary-btn"

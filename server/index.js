@@ -21,9 +21,8 @@ const isProduction = process.env.NODE_ENV === 'production';
 const PORT = Number(process.env.PORT || 5000);
 const SESSION_COOKIE = 'workout_session';
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-const MAX_UPLOAD_FILE_SIZE = 20 * 1024 * 1024;
-const MAX_UPLOAD_MULTIPART_OVERHEAD = 64 * 1024;
-const MAX_UPLOAD_REQUEST_SIZE = MAX_UPLOAD_FILE_SIZE + MAX_UPLOAD_MULTIPART_OVERHEAD;
+const MAX_UPLOAD_FILE_SIZE = 8_000_000;
+const MAX_UPLOAD_REQUEST_SIZE = MAX_UPLOAD_FILE_SIZE;
 const MAX_CONCURRENT_UPLOADS = 2;
 const WORKOUT_DAYS = [
   'Monday Upper A',
@@ -259,7 +258,7 @@ function limitDeclaredUploadLength(req, res, next) {
     return res.status(400).json({ error: 'Invalid Content-Length header.' });
   }
   if (bytes > MAX_UPLOAD_REQUEST_SIZE) {
-    return res.status(413).json({ error: 'Attachments must be 20 MB or smaller.' });
+    return res.status(413).json({ error: 'Attachments must be 8 MB or smaller.' });
   }
   return next();
 }
@@ -588,7 +587,7 @@ app.use((error, req, res, next) => {
     return res.status(status).json({
       error:
         status === 413
-          ? 'Attachments must be 20 MB or smaller and contain only one file.'
+          ? 'Attachments must be 8 MB or smaller and contain only one file.'
           : 'Invalid upload.',
     });
   }

@@ -21,6 +21,10 @@ const isProduction = process.env.NODE_ENV === 'production';
 const PORT = Number(process.env.PORT || 5000);
 const SESSION_COOKIE = 'workout_session';
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+const MAX_UPLOAD_FILE_SIZE = 20 * 1024 * 1024;
+const MAX_UPLOAD_MULTIPART_OVERHEAD = 64 * 1024;
+const MAX_UPLOAD_REQUEST_SIZE = MAX_UPLOAD_FILE_SIZE + MAX_UPLOAD_MULTIPART_OVERHEAD;
+const MAX_CONCURRENT_UPLOADS = 2;
 const WORKOUT_DAYS = [
   'Monday Upper A',
   'Tuesday Lower A',
@@ -235,8 +239,47 @@ const s3 = new S3Client({
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 20 * 1024 * 1024, files: 1 },
+  limits: {
+    fileSize: MAX_UPLOAD_FILE_SIZE,
+    files: 1,
+    fields: 0,
+    parts: 1,
+    headerPairs: 10,
+  },
 });
+
+let activeUploads = 0;
+
+function limitDeclaredUploadLength(req, res, next) {
+  const contentLength = req.get('content-length');
+  if (contentLength === undefined) return next();
+
+  const bytes = Number(contentLength);
+  if (!Number.isSafeInteger(bytes) || bytes < 0) {
+    return res.status(400).json({ error: 'Invalid Content-Length header.' });
+  }
+  if (bytes > MAX_UPLOAD_REQUEST_SIZE) {
+    return res.status(413).json({ error: 'Attachments must be 20 MB or smaller.' });
+  }
+  return next();
+}
+
+function limitConcurrentUploads(req, res, next) {
+  if (activeUploads >= MAX_CONCURRENT_UPLOADS) {
+    return res.status(429).json({ error: 'Uploads are busy. Try again shortly.' });
+  }
+
+  activeUploads += 1;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    activeUploads -= 1;
+  };
+  res.once('finish', release);
+  res.once('close', release);
+  return next();
+}
 
 function parseBody(schema, req, res) {
   const result = schema.safeParse(req.body);
@@ -449,6 +492,8 @@ app.get(
 app.post(
   '/api/attachments',
   uploadLimiter,
+  limitDeclaredUploadLength,
+  limitConcurrentUploads,
   upload.single('file'),
   asyncRoute(async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'Choose a file to upload.' });
@@ -537,9 +582,14 @@ if (existsSync(path.join(clientDist, 'index.html'))) {
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   if (error instanceof multer.MulterError) {
-    const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    const status = ['LIMIT_FILE_SIZE', 'LIMIT_PART_COUNT', 'LIMIT_FIELD_COUNT'].includes(error.code)
+      ? 413
+      : 400;
     return res.status(status).json({
-      error: status === 413 ? 'Attachments must be 20 MB or smaller.' : 'Invalid upload.',
+      error:
+        status === 413
+          ? 'Attachments must be 20 MB or smaller and contain only one file.'
+          : 'Invalid upload.',
     });
   }
   if (error instanceof SyntaxError && 'body' in error) {

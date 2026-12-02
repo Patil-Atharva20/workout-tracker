@@ -170,6 +170,7 @@ const analysisSetSchema = workoutSetInputSchema
   .partial()
   .extend({
     _id: z.string().max(100).optional(),
+    __v: z.number().int().nonnegative().optional(),
     createdAt: z.string().max(100).optional(),
     updatedAt: z.string().max(100).optional(),
   });

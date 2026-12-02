@@ -1,8 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { WORKOUT_DAYS } from '../data/workoutPlan';
-import { Sparkles, CheckCircle2, Database, AlertTriangle, PlusCircle } from 'lucide-react';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+import {
+  Sparkles,
+  CheckCircle2,
+  Database,
+  AlertTriangle,
+  PlusCircle,
+  Paperclip,
+  Upload,
+  Download,
+  Trash2,
+} from 'lucide-react';
+import { apiFetch, getApiError } from '../lib/api';
 
 interface LoggedSet {
   _id?: string;
@@ -21,6 +30,20 @@ interface LoggedSet {
   painDiscomfort: string;
   painLevel: number;
   notes: string;
+}
+
+interface Attachment {
+  _id: string;
+  originalName: string;
+  contentType: string;
+  size: number;
+  createdAt: string;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function getTodayDate(): string {
@@ -63,9 +86,16 @@ export default function WorkoutLogPage() {
   const [showOptional, setShowOptional] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
+  const [statusIsError, setStatusIsError] = useState(false);
 
   const [logs, setLogs] = useState<LoggedSet[]>([]);
   const [activeView, setActiveView] = useState<'all' | 'today' | 'byDay' | 'attention' | 'progress'>('today');
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
+  const [attachmentStatus, setAttachmentStatus] = useState('');
+  const [attachmentError, setAttachmentError] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [analyzing, setAnalyzing] = useState(false);
   const [aiFeedback, setAiFeedback] = useState('');
@@ -91,25 +121,47 @@ export default function WorkoutLogPage() {
     setSetNumber(1);
   };
 
-  const fetchLogs = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/sets`);
-      if (res.ok) {
-        const data = await res.json();
-        setLogs(data.sets || []);
-      }
-    } catch {
-      // Backend might not be running yet; keep local logs
-    }
-  };
-
   useEffect(() => {
-    fetchLogs();
+    let active = true;
+    apiFetch('/api/sets')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(await getApiError(response, 'Could not load workout logs.'));
+        return response.json();
+      })
+      .then((data) => {
+        if (active) setLogs(data.sets || []);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setStatusIsError(true);
+        setStatusMsg(error instanceof Error ? error.message : 'Could not load workout logs.');
+      });
+    apiFetch('/api/attachments')
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(await getApiError(response, 'Could not load attachments.'));
+        }
+        return response.json();
+      })
+      .then((data) => {
+        if (active) setAttachments(data.attachments || []);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setAttachmentError(true);
+        setAttachmentStatus(
+          error instanceof Error ? error.message : 'Could not load attachments.',
+        );
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleSubmitSet = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!weightKg || !reps) {
+      setStatusIsError(true);
       setStatusMsg('Please enter Weight (kg) and Reps.');
       return;
     }
@@ -136,29 +188,26 @@ export default function WorkoutLogPage() {
     };
 
     try {
-      const res = await fetch(`${API_BASE}/api/sets`, {
+      const res = await apiFetch('/api/sets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newSet),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setLogs((prev) => [...(data.saved || [newSet]), ...prev]);
-        setStatusMsg(`Saved Set ${setNumber} (${data.storage})`);
-      } else {
-        setLogs((prev) => [newSet, ...prev]);
-        setStatusMsg('Saved locally (server error)');
-      }
-    } catch {
-      setLogs((prev) => [newSet, ...prev]);
-      setStatusMsg('Saved locally (backend offline)');
-    } finally {
-      setSaving(false);
+      if (!res.ok) throw new Error(await getApiError(res, 'Could not save this set.'));
+      const data = await res.json();
+      setLogs((prev) => [...(data.saved || [newSet]), ...prev]);
+      setStatusIsError(false);
+      setStatusMsg(`Saved Set ${setNumber} (${data.storage})`);
       setSetNumber((prev) => prev + 1);
       setFormMistakes('');
       setPainDiscomfort('');
       setPainLevel('0');
       setNotes('');
+    } catch (error) {
+      setStatusIsError(true);
+      setStatusMsg(error instanceof Error ? `Save failed: ${error.message}` : 'Save failed.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -169,7 +218,7 @@ export default function WorkoutLogPage() {
     const sessionSets = logs.filter((l) => l.date === date || l.weekNumber === weekNumber);
 
     try {
-      const res = await fetch(`${API_BASE}/api/analyze`, {
+      const res = await apiFetch('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -180,17 +229,102 @@ export default function WorkoutLogPage() {
           saveToDb: true,
         }),
       });
+      if (!res.ok) throw new Error(await getApiError(res, 'Gemini analysis failed.'));
       const data = await res.json();
-      if (res.ok) {
-        setAiFeedback(data.aiFeedback);
-        setStatusMsg(`Week ${weekNumber} review saved (${data.storage})`);
-      } else {
-        setStatusMsg(data.error || 'Gemini analysis failed.');
-      }
-    } catch {
-      setStatusMsg('Could not reach backend server for Gemini analysis.');
+      setAiFeedback(data.aiFeedback);
+      setStatusIsError(false);
+      setStatusMsg(`Week ${weekNumber} review saved (${data.storage})`);
+    } catch (error) {
+      setStatusIsError(true);
+      setStatusMsg(
+        error instanceof Error
+          ? `Analysis failed: ${error.message}`
+          : 'Could not reach backend server for Gemini analysis.',
+      );
     } finally {
       setAnalyzing(false);
+    }
+  };
+
+  const handleUploadAttachment = async () => {
+    if (!selectedFile) {
+      setAttachmentError(true);
+      setAttachmentStatus('Choose a file to upload.');
+      return;
+    }
+    setAttachmentBusy(true);
+    setAttachmentError(false);
+    setAttachmentStatus('');
+    const formData = new FormData();
+    formData.append('file', selectedFile);
+    try {
+      const response = await apiFetch('/api/attachments', {
+        method: 'POST',
+        body: formData,
+      });
+      if (!response.ok) {
+        throw new Error(await getApiError(response, 'Could not upload this attachment.'));
+      }
+      const data = await response.json();
+      setAttachments((previous) => [data.attachment, ...previous]);
+      setSelectedFile(null);
+      setAttachmentStatus('Attachment uploaded.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (error) {
+      setAttachmentError(true);
+      setAttachmentStatus(
+        error instanceof Error ? `Upload failed: ${error.message}` : 'Upload failed.',
+      );
+    } finally {
+      setAttachmentBusy(false);
+    }
+  };
+
+  const handleDownloadAttachment = async (attachment: Attachment) => {
+    setAttachmentBusy(true);
+    setAttachmentError(false);
+    setAttachmentStatus('');
+    try {
+      const response = await apiFetch(`/api/attachments/${attachment._id}/download`);
+      if (!response.ok) {
+        throw new Error(await getApiError(response, 'Could not download this attachment.'));
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = attachment.originalName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setAttachmentError(true);
+      setAttachmentStatus(
+        error instanceof Error ? `Download failed: ${error.message}` : 'Download failed.',
+      );
+    } finally {
+      setAttachmentBusy(false);
+    }
+  };
+
+  const handleDeleteAttachment = async (attachment: Attachment) => {
+    setAttachmentBusy(true);
+    setAttachmentError(false);
+    setAttachmentStatus('');
+    try {
+      const response = await apiFetch(`/api/attachments/${attachment._id}`, { method: 'DELETE' });
+      if (!response.ok) {
+        throw new Error(await getApiError(response, 'Could not delete this attachment.'));
+      }
+      setAttachments((previous) => previous.filter((item) => item._id !== attachment._id));
+      setAttachmentStatus('Attachment deleted.');
+    } catch (error) {
+      setAttachmentError(true);
+      setAttachmentStatus(
+        error instanceof Error ? `Delete failed: ${error.message}` : 'Delete failed.',
+      );
+    } finally {
+      setAttachmentBusy(false);
     }
   };
 
@@ -364,11 +498,78 @@ export default function WorkoutLogPage() {
         </button>
 
         {statusMsg && (
-          <div className="status-banner">
-            <CheckCircle2 size={16} /> {statusMsg}
+          <div className={`status-banner ${statusIsError ? 'status-error' : ''}`} role={statusIsError ? 'alert' : 'status'}>
+            {statusIsError ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
+            {statusMsg}
           </div>
         )}
       </form>
+
+      <section className="card">
+        <div className="card-title-row">
+          <Paperclip size={20} />
+          <h2>Private attachments</h2>
+        </div>
+        <p className="subtitle">Upload files up to 20 MB. Files are private and download as attachments.</p>
+        <label className="field attachment-picker">
+          <span>Choose a file</span>
+          <input
+            id="attachment-file"
+            ref={fileInputRef}
+            type="file"
+            onChange={(event) => setSelectedFile(event.target.files?.[0] || null)}
+          />
+        </label>
+        <button
+          type="button"
+          className="secondary-btn"
+          onClick={handleUploadAttachment}
+          disabled={attachmentBusy || !selectedFile}
+        >
+          <Upload size={18} />
+          {attachmentBusy ? 'Working…' : 'Upload attachment'}
+        </button>
+        {attachmentStatus && (
+          <div className={`status-banner ${attachmentError ? 'status-error' : ''}`} role={attachmentError ? 'alert' : 'status'}>
+            {attachmentError ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
+            {attachmentStatus}
+          </div>
+        )}
+        {attachments.length === 0 ? (
+          <p className="empty-state">No attachments uploaded yet.</p>
+        ) : (
+          <ul className="attachment-list">
+            {attachments.map((attachment) => (
+              <li key={attachment._id} className="attachment-item">
+                <div>
+                  <strong>{attachment.originalName}</strong>
+                  <span>{formatFileSize(attachment.size)}</span>
+                </div>
+                <div className="attachment-actions">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={`Download ${attachment.originalName}`}
+                    onClick={() => handleDownloadAttachment(attachment)}
+                    disabled={attachmentBusy}
+                  >
+                    <Download size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn danger"
+                    aria-label={`Delete ${attachment.originalName}`}
+                    onClick={() => handleDeleteAttachment(attachment)}
+                    disabled={attachmentBusy}
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="card">
         <div className="card-title-row">

@@ -3,7 +3,7 @@ services:
     name: workout-tracker
     runtime: node
     plan: free
-    buildCommand: npm ci --prefix server && npm ci --prefix client && npm --prefix client run build
+    buildCommand: npm ci --include=dev --prefix server && npm ci --include=dev --prefix client && npm --prefix client run build
     startCommand: npm --prefix server start
     healthCheckPath: /api/health
     envVars:

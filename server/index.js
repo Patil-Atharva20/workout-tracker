@@ -166,14 +166,8 @@ const setPayloadSchema = z.union([
   z.array(workoutSetInputSchema).min(1).max(100),
 ]);
 const analysisSetSchema = workoutSetInputSchema
-  .omit({ entry: true })
   .partial()
-  .extend({
-    _id: z.string().max(100).optional(),
-    __v: z.number().int().nonnegative().optional(),
-    createdAt: z.string().max(100).optional(),
-    updatedAt: z.string().max(100).optional(),
-  });
+  .passthrough();
 const analyzeBodySchema = z
   .object({
     workoutDay: z.enum(WORKOUT_DAYS).optional(),

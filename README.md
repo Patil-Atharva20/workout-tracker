@@ -52,4 +52,4 @@ For a frontend hosted separately, set `CLIENT_ORIGIN` on the API to the exact fr
 | `PORT` | No | HTTP listener port; defaults to `5000`. |
 | `VITE_API_URL` | No | Client build-time API base URL; leave unset for same-origin deployment. |
 
-Attachments are limited to 20 MB each, stored with random object keys, served only through authenticated API routes as downloads, and listed from MongoDB metadata. MongoDB and object storage errors are returned rather than silently switching to volatile storage.
+Attachments are limited to 20 MB each, stored with random object keys, served only through authenticated API routes as downloads, and listed from MongoDB metadata. MongoDB and object storage errors are returned rather than silently switching to volatile storage

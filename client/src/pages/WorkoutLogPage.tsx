@@ -99,6 +99,7 @@ export default function WorkoutLogPage() {
 
   const [analyzing, setAnalyzing] = useState(false);
   const [aiFeedback, setAiFeedback] = useState('');
+  const [expandedReviewId, setExpandedReviewId] = useState<string | null>(null);
   const [reviews, setReviews] = useState<
     Array<{
       _id?: string;
@@ -258,6 +259,7 @@ export default function WorkoutLogPage() {
       setAiFeedback(data.aiFeedback);
       if (data.savedReview) {
         setReviews((prev) => [data.savedReview, ...prev]);
+        setExpandedReviewId(null);
       }
       setStatusIsError(false);
       setStatusMsg(`Week ${weekNumber} review saved (${data.storage})`);
@@ -598,6 +600,18 @@ export default function WorkoutLogPage() {
         )}
       </section>
 
+      {aiFeedback && (
+        <section className="card">
+          <div className="card-title-row">
+            <Sparkles size={20} />
+            <h2>Current AI Coach Response</h2>
+          </div>
+          <div className="ai-feedback">
+            <pre>{aiFeedback}</pre>
+          </div>
+        </section>
+      )}
+
       <section className="card">
         <div className="card-title-row">
           <Sparkles size={20} />
@@ -612,34 +626,41 @@ export default function WorkoutLogPage() {
           <Database size={18} />
           {analyzing ? 'Analyzing & Saving...' : `Analyze Week ${weekNumber} & Save to MongoDB`}
         </button>
-        {aiFeedback && (
-          <div className="ai-feedback">
-            <h3>Coach Feedback</h3>
-            <pre>{aiFeedback}</pre>
-          </div>
-        )}
       </section>
 
-      <section className="card">
+      <section className="card ai-history-card">
         <div className="card-title-row">
           <Sparkles size={20} />
-          <h2>Gemini AI Coach History</h2>
+          <h2>AI Chat History</h2>
+          <span className="history-count">{reviews.length}</span>
         </div>
         {reviews.length === 0 ? (
           <p className="empty-state">No saved Gemini AI reviews yet.</p>
         ) : (
-          <div className="log-list">
-            {reviews.map((rev, idx) => (
-              <div key={rev._id || idx} className="log-item">
-                <div className="log-top">
-                  <strong>Week {rev.weekNumber} · {rev.workoutDay}</strong>
-                  <span className="status-tag">{rev.date} · {rev.setsCount} sets</span>
-                </div>
-                <div className="ai-feedback" style={{ marginTop: '0.5rem' }}>
-                  <pre>{rev.aiFeedback}</pre>
-                </div>
-              </div>
-            ))}
+          <div className="ai-history-list">
+            {reviews.map((rev, idx) => {
+              const reviewId = rev._id || `${rev.date}-${rev.weekNumber}-${idx}`;
+              const isExpanded = expandedReviewId === reviewId;
+              return (
+                <details
+                  key={reviewId}
+                  className="ai-history-item"
+                  open={isExpanded}
+                  onToggle={(event) => {
+                    if (event.currentTarget.open) setExpandedReviewId(reviewId);
+                    else if (expandedReviewId === reviewId) setExpandedReviewId(null);
+                  }}
+                >
+                  <summary>
+                    <span className="ai-history-title">Week {rev.weekNumber} · {rev.workoutDay}</span>
+                    <span className="ai-history-meta">{rev.date} · {rev.setsCount} sets</span>
+                  </summary>
+                  <div className="ai-feedback ai-history-response">
+                    <pre>{rev.aiFeedback}</pre>
+                  </div>
+                </details>
+              );
+            })}
           </div>
         )}
       </section>

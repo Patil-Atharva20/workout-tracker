@@ -523,6 +523,83 @@ th {
   color: #e2e8f0;
 }
 
+.ai-history-card .card-title-row {
+  margin-bottom: 0.65rem;
+}
+
+.history-count {
+  margin-left: auto;
+  min-width: 1.7rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.ai-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.ai-history-item {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.ai-history-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.65rem 0.75rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ai-history-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.ai-history-item summary::after {
+  content: '+';
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: 1.2rem;
+}
+
+.ai-history-item[open] summary::after {
+  content: '−';
+}
+
+.ai-history-title {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-history-meta {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.ai-history-response {
+  margin: 0 0.55rem 0.55rem;
+  max-height: 28rem;
+  overflow: auto;
+}
+
+.ai-history-response pre {
+  margin: 0;
+}
+
 .log-list {
   display: flex;
   flex-direction: column;

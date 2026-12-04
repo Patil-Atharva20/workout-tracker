@@ -451,10 +451,14 @@ app.get(
   '/api/reviews',
   authenticate,
   requireDatabase,
-  asyncHandler(async (req, res) => {
-    const reviews = await WeeklyReview.find({}).sort({ createdAt: -1 }).limit(50);
-    return res.json({ reviews, storage: 'mongodb' });
-  }),
+  async (req, res, next) => {
+    try {
+      const reviews = await WeeklyReview.find({}).sort({ createdAt: -1 }).limit(50);
+      return res.json({ reviews, storage: 'mongodb' });
+    } catch (err) {
+      return next(err);
+    }
+  },
 );
 
 function safeFileName(name) {

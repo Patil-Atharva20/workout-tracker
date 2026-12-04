@@ -447,6 +447,16 @@ Provide a concise, actionable coaching review covering:
   }),
 );
 
+app.get(
+  '/api/reviews',
+  authenticate,
+  requireDatabase,
+  asyncHandler(async (req, res) => {
+    const reviews = await WeeklyReview.find({}).sort({ createdAt: -1 }).limit(50);
+    return res.json({ reviews, storage: 'mongodb' });
+  }),
+);
+
 function safeFileName(name) {
   const baseName = path.basename(name.replace(/\\/g, '/'));
   const cleaned = baseName.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 255);

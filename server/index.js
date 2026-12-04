@@ -414,7 +414,7 @@ app.post(
       return res.status(503).json({ error: 'Gemini analysis is not configured on the server.' });
     }
 
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: 300_000 } });
     const prompt = `You are a strength and conditioning coach reviewing a 22-year-old male's 12-week strength, fat-loss & conditioning plan (target: ~2200 kcal/day, 140-155g protein, double progression, RIR 1-3).
 Review the following logged sets for Week ${body.weekNumber || 1} (${body.workoutDay || 'Session'} on ${body.date || 'today'}):
 

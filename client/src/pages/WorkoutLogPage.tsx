@@ -99,6 +99,17 @@ export default function WorkoutLogPage() {
 
   const [analyzing, setAnalyzing] = useState(false);
   const [aiFeedback, setAiFeedback] = useState('');
+  const [reviews, setReviews] = useState<
+    Array<{
+      _id?: string;
+      weekNumber: number;
+      date: string;
+      workoutDay: string;
+      aiFeedback: string;
+      setsCount: number;
+      createdAt?: string;
+    }>
+  >([]);
 
   const currentDayPlan = WORKOUT_DAYS.find((d) => d.id === workoutDay) || WORKOUT_DAYS[0];
 
@@ -153,6 +164,19 @@ export default function WorkoutLogPage() {
           error instanceof Error ? error.message : 'Could not load attachments.',
         );
       });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch('/api/reviews')
+      .then((res) => (res.ok ? res.json() : { reviews: [] }))
+      .then((data) => {
+        if (active) setReviews(data.reviews || []);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -232,6 +256,9 @@ export default function WorkoutLogPage() {
       if (!res.ok) throw new Error(await getApiError(res, 'Gemini analysis failed.'));
       const data = await res.json();
       setAiFeedback(data.aiFeedback);
+      if (data.savedReview) {
+        setReviews((prev) => [data.savedReview, ...prev]);
+      }
       setStatusIsError(false);
       setStatusMsg(`Week ${weekNumber} review saved (${data.storage})`);
     } catch (error) {
@@ -589,6 +616,30 @@ export default function WorkoutLogPage() {
           <div className="ai-feedback">
             <h3>Coach Feedback</h3>
             <pre>{aiFeedback}</pre>
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <div className="card-title-row">
+          <Sparkles size={20} />
+          <h2>Gemini AI Coach History</h2>
+        </div>
+        {reviews.length === 0 ? (
+          <p className="empty-state">No saved Gemini AI reviews yet.</p>
+        ) : (
+          <div className="log-list">
+            {reviews.map((rev, idx) => (
+              <div key={rev._id || idx} className="log-item">
+                <div className="log-top">
+                  <strong>Week {rev.weekNumber} · {rev.workoutDay}</strong>
+                  <span className="status-tag">{rev.date} · {rev.setsCount} sets</span>
+                </div>
+                <div className="ai-feedback" style={{ marginTop: '0.5rem' }}>
+                  <pre>{rev.aiFeedback}</pre>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </section>
